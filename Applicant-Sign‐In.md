@@ -2,7 +2,7 @@ External applicants (growers, agents, businesses) sign in to the Pesticides Futu
 service via **Defra Customer Identity (Azure AD B2C)**, which brokers to GOV.UK One Login /
 Government Gateway. Our app is the OIDC relying party.
 
-> Internal staff use a separate journey — see **[[Case‐Officer-Sign‐In-—-Microsoft-Entra-ID-(EQ‐257)]]**.
+> Internal staff use a separate journey — see **[[Case‐Officer-Sign‐In]]**.
 
 ## Shared authentication model (applies to both journeys)
 
