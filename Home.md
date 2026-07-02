@@ -60,8 +60,8 @@ flowchart TD
 
 | Tier | Users | Identity provider | Page |
 | --- | --- | --- | --- |
-| **Applicant** | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[[Applicant-Sign‐In-—-Defra-Customer-Identity-(EQ‐256)]]** (EQ-256) |
-| **Case officer** | internal DEFRA/HSE staff | Microsoft Entra ID, SAML 2.0 / interim OIDC | **[[Case‐Officer-Sign‐In-—-Microsoft-Entra-ID-(EQ‐257)]]** (EQ-257) |
+| **Applicant** | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[Applicant Sign-In](Applicant-Sign‐In-—-Defra-Customer-Identity-EQ‐256)** (EQ-256) |
+| **Case officer** | internal DEFRA/HSE staff | Microsoft Entra ID, SAML 2.0 / interim OIDC | **[Case Officer Sign-In](Case‐Officer-Sign‐In-—-Microsoft-Entra-ID-EQ‐257)** (EQ-257) |
 
 ## References
 
