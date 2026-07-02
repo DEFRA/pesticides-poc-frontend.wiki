@@ -3,7 +3,7 @@ Entra ID**. Production direction is **SAML 2.0 SSO** (aligned to the Defra CCoE 
 pattern); an interim OIDC client exists with the same ID-token hardening as the applicant
 journey.
 
-> External applicants use a separate journey — see **[[Applicant-Sign‐In-—-Defra-Customer-Identity-(EQ‐256)]]**.
+> External applicants use a separate journey — see **[[Applicant-Sign‐In]]**.
 
 ## Shared authentication model (applies to both journeys)
 
