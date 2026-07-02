@@ -1,5 +1,3 @@
-# Case-Officer Sign-In — Microsoft Entra ID (EQ-257)
-
 Internal DEFRA/HSE staff sign in to the Pesticides Future State service via **Microsoft
 Entra ID**. Production direction is **SAML 2.0 SSO** (aligned to the Defra CCoE guardrail
 pattern); an interim OIDC client exists with the same ID-token hardening as the applicant
