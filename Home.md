@@ -1,101 +1,70 @@
-# Applicant Sign-In — Defra Customer Identity (EQ-256)
+# Pesticides Future State — Frontend
 
-External applicants (growers, agents, businesses) sign in to the Pesticides Future State
-service via **Defra Customer Identity (Azure AD B2C)**, which brokers to GOV.UK One Login /
-Government Gateway. Our app is the OIDC relying party.
+The HSE/CRD Pesticides "Future State" service frontend, built on the **DEFRA CDP Node.js
+Frontend Template** (Hapi) and running on the **Core Delivery Platform (CDP)**. This page
+covers the framework, CDP integration and session services that both sign-in journeys build
+on; the two journeys themselves are documented on their own pages (see the end).
 
-> Internal staff use a separate journey — see **[[Case Officer Sign-In]]**.
+## 1. Framework (Hapi + CDP Frontend Template)
 
-## Shared authentication model (applies to both journeys)
+- **Hapi** server (Node ≥24, ESM), plugin-based. A **router** plugin registers the feature plugins (auth, registration, admin, etc.).
+- **Views:** Nunjucks + **GOV.UK Frontend / Design System**; static assets served from `/public`.
+- **Config:** [convict](https://github.com/mozilla/node-convict), env-driven (12-factor) — see `src/config/config.js`.
+- **Layout:** `src/server` (server, router, plugins, common helpers), `src/config`, `src/server/common/helpers`.
 
-- Both populations converge on **one shared session** (`@hapi/yar`), tagged with a `provider` field so guards, views and sign-out are IdP-agnostic.
-- **Authentication ≠ authorisation.** Role → scope is resolved downstream by `get-permissions`; it is **not** trusted from the raw IdP token.
-- Guards: `requireAuth` (→ neutral chooser), `requireApplicant`, `requireCaseOfficer`. A non-entitled authenticated user gets **404** on protected pages (no information disclosure).
-- **Modes:** `mock` (default; local identities, no credentials) and `live` (real IdP).
+## 2. CDP integration
 
-## Flow (live)
+- Deployed as a **container** on CDP across environments (dev / test / perf-test / prod).
+- **Config split:** non-secret settings via env / `cdp-app-config`; **secrets via the CDP Portal Secrets page — never committed to the repo**.
+- **Secure context:** `ENABLE_SECURE_CONTEXT` loads CDP's internal CA bundle for outbound TLS (enabled in production).
+- **Outbound proxy:** honoured via `HTTP_PROXY` where the platform requires it.
+- **Logging:** structured **ECS JSON** in production (`LOG_FORMAT=ecs`), pretty logs locally; sensitive headers (`authorization`, `cookie`) redacted in prod.
+- **Tracing:** propagates the CDP request id header (`x-cdp-request-id`).
+- Health-check endpoint and graceful start/stop for the platform.
+
+## 3. Session configuration & services
+
+| Concern | How |
+| --- | --- |
+| Session | **`@hapi/yar`** — one session object per user, stored server-side |
+| Server-side store | **`@hapi/catbox`**; engine = **Redis** in production, in-memory locally (`SESSION_CACHE_ENGINE`) |
+| Cache helper | `src/server/common/helpers/session-cache/cache-engine.js` |
+| Redis | host / TLS / single-instance-vs-cluster configurable; key prefix `pesticides-poc-frontend:` |
+| Cookie | encrypted with `SESSION_COOKIE_PASSWORD` (≥32 chars, secret); `Secure` in prod; TTL 4h |
+| Cache TTL | session cache TTL 4h |
+
+The authentication feature persists a **single session object** under one `yar` key, carrying
+a `provider` field plus the resolved profile, role and scope.
+
+## 4. Authentication — shared model
+
+Two user populations authenticate through two identity providers but converge on that **one
+shared session**. **Authentication (who you are) is kept separate from authorisation (what
+you may do).**
+
+- Role → scope is resolved **downstream** by `get-permissions` — never trusted from the raw IdP token.
+- Guards: `requireAuth` (role-agnostic → neutral chooser), `requireApplicant`, `requireCaseOfficer`. A non-entitled authenticated user gets **404** (no information disclosure).
+- **Modes:** every provider defaults to **`mock`** (local identities, no credentials) so the service runs for demos/user research; **`live`** talks to the real IdP once configured.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor U as Applicant
-    participant App as Frontend (Hapi)
-    participant B2C as Customer Identity (B2C)
-    U->>App: GET /auth/defra-id/start
-    App->>B2C: 302 /authorize (PKCE S256, state, nonce, serviceId, policy)
-    U->>B2C: authenticate + pick organisation
-    B2C-->>App: form_post /auth/defra-id/callback (code, state)
-    App->>B2C: POST /token (code + PKCE verifier)
-    B2C-->>App: id_token, access, refresh
-    App->>App: verifyIdToken (JWKS) → mapClaims → applyProfile
-    App-->>U: 302 /register/type
+flowchart TD
+    H[Home / sign-in chooser] -->|Applicant| DFLOW[Defra Customer Identity<br/>OIDC auth-code + PKCE]
+    H -->|Case officer| EFLOW[Microsoft Entra ID<br/>SAML 2.0 / interim OIDC]
+    DFLOW --> AP[applyProfile → getPermissions<br/>one shared session]
+    EFLOW --> AP
+    AP -->|role = applicant| REG[/register/type/]
+    AP -->|role = case_officer| ADMIN[/admin/applications/]
 ```
 
-## Security — ID-token verification (fail-closed)
+## 5. The two login tiers
 
-- **RS256 signature** verified against the provider **JWKS**; the token must name its signing key (`kid`) and match — **no "use the only key" fallback**.
-- Algorithm **allow-list** (RS256/384/512) blocks `alg:none`.
-- **Unconditional** `iss` / `aud` / `nonce` checks (a missing expectation or missing claim fails, not passes).
-- `exp` **required**; `nbf` / `iat` validated within a 60s clock-skew tolerance.
-- Errors: **401** = token/verification failure · **422** = incomplete/invalid config.
-- Identity is taken from the **ID token only** (access token is an opaque bearer credential).
-
-## Claims → profile
-
-`sub`, `contactId`, `currentRelationshipId` → organisation, `relationships` → organisations[],
-`roles`, `amr` (broker used — informational, never gated on), `sessionId`. Role is fixed to
-**applicant** (this IdP never mints a case officer). Claim names are config-overridable
-(`DEFRA_ID_CLAIM_*`) so the mapping matches the live token without code changes.
-
-## Onboarding decisions (Customer Identity call, 30 Jun 2026)
-
-| Item | Decision |
-| --- | --- |
-| Authenticator assurance | **Single factor** for the MVP. CIDM requests MFA-or-not from the broker; One Login only forces MFA at account creation. |
-| Auto-enrolment | **Yes** — Applicant role auto-granted on first sign-in (no approval gate). |
-| Organisation picker | **Yes** — populates `currentRelationshipId` / `relationships`. |
-| Customer Sync | **No** for now (token carries enough); decide before go-live. |
-| Environments | **dev + test → CIDM UAT**; **perf-test → stub (not CIDM)**; pre-prod/prod blank for now. |
-
-## Configuration (`auth.defraId`)
-
-| Env var | Purpose |
-| --- | --- |
-| `DEFRA_ID_AUTH_MODE` | `mock` (default) or `live` |
-| `DEFRA_ID_WELL_KNOWN_URL` | OIDC discovery document |
-| `DEFRA_ID_CLIENT_ID` | client id (also sent as an additional scope) |
-| `DEFRA_ID_CLIENT_SECRET` | confidential-client secret — **CDP Secrets only, never committed** |
-| `DEFRA_ID_SERVICE_ID` / `DEFRA_ID_POLICY` | Defra Identity authorize params (`serviceId`, `p`) |
-| `DEFRA_ID_PUBLIC_BASE_URL` / `DEFRA_ID_REDIRECT_PATH` | build the redirect URI (`…/auth/defra-id/callback`) |
-| `DEFRA_ID_SIGN_OUT_REDIRECT_URL` | post-logout redirect |
-| `DEFRA_ID_CLAIM_*` | override claim names to match the live token |
-
-## Running locally (mock)
-
-No credentials needed (`DEFRA_ID_AUTH_MODE=mock`, the default). **Start → callback →
-`/register/type`** using a local mock applicant identity.
-
-## Testing
-
-Vitest + v8 coverage: config, start/complete flows, claim mapping, ID-token verification
-(signature, `kid`, alg, `iss`/`aud`/`nonce`, `exp`/`nbf`/`iat`), guards and the mock
-end-to-end journey. **SonarCloud** gate enforced on new code (≥90% coverage, 0 new issues).
-
-## Code map
-
-| Area | Path |
-| --- | --- |
-| Shared OIDC plumbing + ID-token verification | `src/server/auth/oidc-common.js` |
-| Customer Identity client / routes | `src/server/auth/defra-id/` |
-| Session, guards, `applyProfile` | `src/server/auth/session.js` |
-| Mock identities | `src/server/auth/mock-identities.js` |
-| Config (`auth.defraId`) | `src/config/config.js` |
-
-## Status & open items
-
-- Verification hardening in **PR #8** (open); mock flow works end-to-end; live pending onboarding (first env CPDEV/UAT).
-- Confirm with Customer Identity: `offline_access`/refresh-token expectation, exact live claim names, returning-applicant key (`sub` vs `contactId`).
+| Tier | Users | Identity provider | Page |
+| --- | --- | --- | --- |
+| **Applicant** | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[[Applicant Sign-In]]** (EQ-256) |
+| **Case officer** | internal DEFRA/HSE staff | Microsoft Entra ID, SAML 2.0 / interim OIDC | **[[Case Officer Sign-In]]** (EQ-257) |
 
 ## References
 
-- Ticket **EQ-256**. Design notes: `docs/auth/AUTH-ARCHITECTURE.md`; detailed journey map: `docs/auth/applicant-journey-url-handler-map.md`.
+- DEFRA CDP Node.js Frontend Template.
+- Tickets: **EQ-256** (applicant), **EQ-257** (case officer).
+- Design notes: `docs/auth/AUTH-ARCHITECTURE.md`.
