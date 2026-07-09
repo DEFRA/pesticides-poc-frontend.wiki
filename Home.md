@@ -24,14 +24,14 @@ on; the two journeys themselves are documented on their own pages (see the end).
 
 ## 3. Session configuration & services
 
-| Concern | How |
-| --- | --- |
-| Session | **`@hapi/yar`** — one session object per user, stored server-side |
+| Concern           | How                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| Session           | **`@hapi/yar`** — one session object per user, stored server-side                                |
 | Server-side store | **`@hapi/catbox`**; engine = **Redis** in production, in-memory locally (`SESSION_CACHE_ENGINE`) |
-| Cache helper | `src/server/common/helpers/session-cache/cache-engine.js` |
-| Redis | host / TLS / single-instance-vs-cluster configurable; key prefix `pesticides-poc-frontend:` |
-| Cookie | encrypted with `SESSION_COOKIE_PASSWORD` (≥32 chars, secret); `Secure` in prod; TTL 4h |
-| Cache TTL | session cache TTL 4h |
+| Cache helper      | `src/server/common/helpers/session-cache/cache-engine.js`                                        |
+| Redis             | host / TLS / single-instance-vs-cluster configurable; key prefix `pesticides-poc-frontend:`      |
+| Cookie            | encrypted with `SESSION_COOKIE_PASSWORD` (≥32 chars, secret); `Secure` in prod; TTL 4h           |
+| Cache TTL         | session cache TTL 4h                                                                             |
 
 The authentication feature persists a **single session object** under one `yar` key, carrying
 a `provider` field plus the resolved profile, role and scope.
@@ -49,7 +49,7 @@ you may do).**
 ```mermaid
 flowchart TD
     H[Home / sign-in chooser] -->|Applicant| DFLOW[Defra Customer Identity<br/>OIDC auth-code + PKCE]
-    H -->|Case officer| EFLOW[Microsoft Entra ID<br/>SAML 2.0 / interim OIDC]
+    H -->|Case officer| EFLOW[Microsoft Entra ID<br/>OIDC auth-code + PKCE]
     DFLOW --> AP[applyProfile → getPermissions<br/>one shared session]
     EFLOW --> AP
     AP -->|role = applicant| REG[/register/type/]
@@ -58,10 +58,10 @@ flowchart TD
 
 ## 5. The two login tiers
 
-| Tier | Users | Identity provider | Page |
-| --- | --- | --- | --- |
-| **Applicant** | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[Applicant Sign-In](Applicant-Sign‐In)** (EQ-256) |
-| **Case officer** | internal DEFRA/HSE staff | Microsoft Entra ID, SAML 2.0 / interim OIDC | **[Case Officer Sign-In](Case‐Officer-Sign‐In)** (EQ-257) |
+| Tier             | Users                                  | Identity provider                            | Page                                  |
+| ---------------- | -------------------------------------- | -------------------------------------------- | ------------------------------------- |
+| **Applicant**    | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[[Applicant Sign-In]]** (EQ-256)    |
+| **Case officer** | internal DEFRA/HSE staff               | Microsoft Entra ID, OIDC (auth-code + PKCE)  | **[[Case Officer Sign-In]]** (EQ-257) |
 
 ## References
 
