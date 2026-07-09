@@ -1,4 +1,4 @@
-# Case-Officer Sign-In — Microsoft Entra ID (EQ-257)
+# Microsoft Entra ID (EQ-257)
 
 Internal DEFRA/HSE staff sign in to the Pesticides Future State service via **Microsoft
 Entra ID** using **OIDC (authorization-code + PKCE)** — the same shared OIDC plumbing and
