@@ -38,6 +38,13 @@ a `provider` field plus the resolved profile, role and scope.
 
 ## 4. Authentication — shared model
 
+> **Sign-in is provided by the reusable plugin
+> [`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth)**
+> ([wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki)). The local
+> `src/server/auth/` was removed; this repo registers the plugin and wires in its
+> views + header — see **§6 Plugin integration**. The model below still holds; it
+> now lives in the plugin.
+
 Two user populations authenticate through two identity providers but converge on that **one
 shared session**. **Authentication (who you are) is kept separate from authorisation (what
 you may do).**
@@ -63,8 +70,35 @@ flowchart TD
 | **Applicant**    | external (growers, agents, businesses) | Defra Customer Identity (Azure AD B2C), OIDC | **[[Applicant Sign-In]]** (EQ-256)    |
 | **Case officer** | internal DEFRA/HSE staff               | Microsoft Entra ID, OIDC (auth-code + PKCE)  | **[[Case Officer Sign-In]]** (EQ-257) |
 
+## 6. Plugin integration (`@defra/hapi-oidc-auth`)
+
+Sign-in for both journeys is now provided by the reusable plugin. This repo is the
+plugin's **first consumer** — its own `src/server/auth/` was removed and replaced
+by four wiring points:
+
+| Wiring point | File | What it does |
+| ------------ | ---- | ------------ |
+| Dependency | `package.json` | `"@defra/hapi-oidc-auth": "github:DEFRA/hapi-oidc-auth#v0.1.1"` |
+| Register the plugin | `src/server/plugins/router.js` | `server.register({ plugin: hapiOidcAuth, options: { defraId: config.get('auth.defraId'), entra: config.get('auth.entra'), redirects: {…} } })` |
+| Views | `src/config/nunjucks/nunjucks.js` | adds the plugin's exported `viewsPath` to the nunjucks loader **and** the `@hapi/vision` `path` |
+| Header account block | `src/config/nunjucks/context/context.js` | `buildAccount(request)` → signed-in name/role + sign-out |
+| Route guards | `src/server/routes/{admin,register,home}/…` | import `requireCaseOfficer` / `requireApplicant` / `getAuthSession` from the plugin |
+
+The two host requirements the plugin needs are already satisfied in this repo:
+the **`SameSite=None` session cookie** (`src/server/plugins/session-cache.js`,
+`isSameSite: isSecure ? 'None' : 'Lax'`) and the **`onPreResponse` error boundary**
+(`src/server/common/helpers/errors.js`). See the plugin's
+[Host Requirements](https://github.com/DEFRA/hapi-oidc-auth/wiki/Host-Requirements).
+
+**Live status:** verified on **CDP dev** (0.16.0) — case-officer Entra sign-in
+round-trip works on the plugin build.
+
+Confluence: *Pesticides Frontend — plugin integration* (see the project's
+Confluence space).
+
 ## References
 
 - DEFRA CDP Node.js Frontend Template.
-- Tickets: **EQ-256** (applicant), **EQ-257** (case officer).
+- Tickets: **EQ-256** (applicant), **EQ-257** (case officer), **EQ-306** (reusable plugin).
+- Plugin: [`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth) · [wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki).
 - Design notes: `docs/auth/AUTH-ARCHITECTURE.md`.

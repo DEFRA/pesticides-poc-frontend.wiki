@@ -4,6 +4,15 @@ Government Gateway. Our app is the OIDC relying party.
 
 > Internal staff use a separate journey — see **[[Case Officer Sign-In]]**.
 
+> **Now provided by the reusable plugin.** As of the 0.16.0 line, sign-in is no
+> longer implemented in this repo — it is provided by
+> **[`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth)** (see its
+> [wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki)). The local
+> `src/server/auth/` was removed and the app now registers the plugin. The
+> security model, claim mapping and flow below still apply — the code now lives in
+> the plugin, and this repo only **wires it in** (see *Code map* and [[Home]] →
+> Plugin integration).
+
 ## Shared authentication model (applies to both journeys)
 
 - Both populations converge on **one shared session** (`@hapi/yar`), tagged with a `provider` field so guards, views and sign-out are IdP-agnostic.
@@ -81,19 +90,25 @@ end-to-end journey. **SonarCloud** gate enforced on new code (≥90% coverage, 0
 
 ## Code map
 
-| Area                                         | Path                                 |
-| -------------------------------------------- | ------------------------------------ |
-| Shared OIDC plumbing + ID-token verification | `src/server/auth/oidc-common.js`     |
-| Customer Identity client / routes            | `src/server/auth/defra-id/`          |
-| Session, guards, `applyProfile`              | `src/server/auth/session.js`         |
-| Mock identities                              | `src/server/auth/mock-identities.js` |
-| Config (`auth.defraId`)                      | `src/config/config.js`               |
+The Customer Identity implementation now lives in the **plugin**; this repo only
+wires it in.
+
+| Area | Where it lives now |
+| ---- | ------------------ |
+| Shared OIDC plumbing + ID-token verification | `@defra/hapi-oidc-auth` → `src/oidc-common.js` |
+| Customer Identity client / routes | `@defra/hapi-oidc-auth` → `src/defra-id/` |
+| Session, guards, `applyProfile` | `@defra/hapi-oidc-auth` → `src/session.js` |
+| Mock identities | `@defra/hapi-oidc-auth` → `src/mock-identities.js` |
+| **Host wiring — plugin registration** | `src/server/plugins/router.js` (`hapiOidcAuth`, `options: { defraId: config.get('auth.defraId') }`) |
+| **Host wiring — views / header** | `src/config/nunjucks/nunjucks.js` (`viewsPath`) · `src/config/nunjucks/context/context.js` (`buildAccount`) |
+| Config (`auth.defraId`) | `src/config/config.js` |
 
 ## Status & open items
 
-- Verification hardening in **PR #8** (open); mock flow works end-to-end; live pending onboarding (first env CPDEV/UAT).
-- Confirm with Customer Identity: `offline_access`/refresh-token expectation, exact live claim names, returning-applicant key (`sub` vs `contactId`).
+- ✅ Journey now shipped by the plugin; mock flow works end-to-end.
+- **Live pending onboarding** (first env CIDM UAT). Confirm with Customer Identity: `offline_access`/refresh-token expectation, exact live claim names, returning-applicant key (`sub` vs `contactId`). Claim-name overrides are set via the plugin's `defraId.claims` option — no code change.
 
 ## References
 
-- Ticket **EQ-256**. Design notes: `docs/auth/AUTH-ARCHITECTURE.md` (in the repo). The detailed URL/handler + function-by-function journey is maintained as a local working note (not committed).
+- Ticket **EQ-256**.
+- Plugin: [`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth) · [wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki) · [The Two Journeys](https://github.com/DEFRA/hapi-oidc-auth/wiki/The-Two-Journeys) · [Configuration](https://github.com/DEFRA/hapi-oidc-auth/wiki/Configuration)

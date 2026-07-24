@@ -10,6 +10,15 @@ JWKS ID-token verification as the applicant journey.
 
 > External applicants use a separate journey — see **[[Applicant Sign-In]]**.
 
+> **Now provided by the reusable plugin.** As of the 0.16.0 line, sign-in is no
+> longer implemented in this repo — it is provided by
+> **[`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth)** (see its
+> [wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki)). The local
+> `src/server/auth/` was removed and the app now registers the plugin. The
+> security model, routes and claim handling below still apply — the code now lives
+> in the plugin, and this repo only **wires it in** (see *Code map* and
+> [[Home]] → Plugin integration).
+
 ## Shared authentication model (applies to both journeys)
 
 - Both populations converge on **one shared session** (`@hapi/yar`), tagged with a `provider` field so guards, views and sign-out are IdP-agnostic.
@@ -51,6 +60,11 @@ an authenticated user with no case-officer entitlement.
 
 ## Configuration (`auth.entra`)
 
+These env vars feed the host `config` (`auth.entra`), which is passed to the
+plugin as its `entra` register option (`config.get('auth.entra')`). The env-var
+names are the host's; the plugin's own option names are documented in the
+[plugin Configuration page](https://github.com/DEFRA/hapi-oidc-auth/wiki/Configuration).
+
 | Env var                                         | Purpose                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------ |
 | `ENTRA_AUTH_MODE`                               | `mock` (default) / `live`                                                |
@@ -74,19 +88,26 @@ routes and the mock journey. **SonarCloud** gate enforced on new code.
 
 ## Code map
 
-| Area                                         | Path                             |
-| -------------------------------------------- | -------------------------------- |
-| Entra OIDC client / routes                   | `src/server/auth/entra/`         |
-| Shared OIDC plumbing + ID-token verification | `src/server/auth/oidc-common.js` |
-| Session, guards, `applyProfile`              | `src/server/auth/session.js`     |
-| Config (`auth.entra`)                        | `src/config/config.js`           |
+The Entra implementation now lives in the **plugin**; this repo only wires it in.
+
+| Area | Where it lives now |
+| ---- | ------------------ |
+| Entra OIDC client / routes | `@defra/hapi-oidc-auth` → `src/entra/` |
+| Shared OIDC plumbing + ID-token verification | `@defra/hapi-oidc-auth` → `src/oidc-common.js` |
+| Session, guards, `applyProfile` | `@defra/hapi-oidc-auth` → `src/session.js` |
+| **Host wiring — plugin registration** | `src/server/plugins/router.js` (`hapiOidcAuth`, `options: { entra: config.get('auth.entra') }`) |
+| **Host wiring — views** | `src/config/nunjucks/nunjucks.js` (adds plugin `viewsPath`) |
+| **Host wiring — header account** | `src/config/nunjucks/context/context.js` (`buildAccount`) |
+| Config (`auth.entra`) | `src/config/config.js` |
 
 ## Status & open items
 
-- OIDC Entra client + JWKS `verifyIdToken` built and shared with the applicant path.
-- **App registration onboarding in progress** (PPP-Future-State, DefraDev non-prod): register the OIDC **Web** redirect URI `…/auth/entra/callback` (the currently-registered redirect URI points to a different, unused path), and define + assign the **`case_officer` App role**.
+- ✅ **Live-verified on CDP dev** — case officer signs in via Entra and lands on `/admin/applications`, running on the plugin build (0.16.0).
+- ✅ Entra OIDC client + JWKS `verifyIdToken` now shipped by the plugin.
+- **App registration onboarding** (PPP-Future-State, DefraDev non-prod): dev redirect URI `…/auth/entra/callback` registered + `case_officer` App role assigned. **Per-environment app registration still needed for test** (one app registration per app × environment).
 - Secret stored in **CDP Secrets** (not code); rotate before production.
 
 ## References
 
-- Ticket **EQ-257**. Design notes: `docs/auth/AUTH-ARCHITECTURE.md`.
+- Ticket **EQ-257**.
+- Plugin: [`@defra/hapi-oidc-auth`](https://github.com/DEFRA/hapi-oidc-auth) · [wiki](https://github.com/DEFRA/hapi-oidc-auth/wiki) · [The Two Journeys](https://github.com/DEFRA/hapi-oidc-auth/wiki/The-Two-Journeys) · [Host Requirements](https://github.com/DEFRA/hapi-oidc-auth/wiki/Host-Requirements)
